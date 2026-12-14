@@ -1,0 +1,119 @@
+import { Worker } from 'worker_threads';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import db from '../config/database.js';
+import { EVENTS } from '../config/constants.js';
+import appEmitter from '../events/AppEventEmitter.js';
+import { InventarioVehiculos } from '../collections/InventarioVehiculos.js';
+import { AutoSedan } from '../models/AutoSedan.js';
+import { AutoSUV } from '../models/AutoSUV.js';
+import { AutoDeportivo } from '../models/AutoDeportivo.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const workerPath = path.join(__dirname, '../workers/auditoriaWorker.js');
+
+class VehiculoService {
+    #inventario = new InventarioVehiculos();
+
+    #instanciarModelo(datos) {
+        switch (datos.tipo?.toUpperCase()) {
+            case 'SUV':
+                return new AutoSUV(datos);
+            case 'DEPORTIVO':
+                return new AutoDeportivo(datos);
+            default:
+                return new AutoSedan(datos);
+        }
+    }
+
+    async cargarDesdeDB() {
+        const filas = await db.all('SELECT * FROM vehiculos');
+        for (const fila of filas) {
+            const modelo = this.#instanciarModelo(fila);
+            this.#inventario.agregar(modelo);
+        }
+        return this.listar();
+    }
+
+    listar() {
+        return this.#inventario.toArray();
+    }
+
+    async registrar(datos) {
+        const vehiculo = this.#instanciarModelo(datos);
+        const info = vehiculo.toJSON();
+
+        await db.run(
+            `INSERT INTO vehiculos (id, tipo, marca, modelo, anio, precio, kilometraje, oferta_estado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [info.id, info.tipo, info.marca, info.modelo, info.anio, info.precio, info.kilometraje, info.oferta_estado]
+        );
+
+        this.#inventario.agregar(vehiculo);
+
+        appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'CREATE', vehiculo: info });
+        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+
+        // Lanzar Worker en segundo plano sin bloquear la respuesta HTTP
+        this.#ejecutarWorkerAuditoria(info);
+
+        return info;
+    }
+
+    async actualizarPrecio(id, nuevoPrecio) {
+        const actual = this.#inventario.obtener(id);
+        if (!actual) throw new Error('Vehículo no encontrado');
+
+        const actualizado = this.#instanciarModelo({
+            id: actual.id,
+            tipo: actual.tipo,
+            marca: actual.marca,
+            modelo: actual.modelo,
+            anio: actual.anio,
+            precio: Number(nuevoPrecio),
+            kilometraje: actual.kilometraje
+        });
+
+        const info = actualizado.toJSON();
+
+        await db.run(
+            `UPDATE vehiculos SET precio = ?, oferta_estado = ? WHERE id = ?`,
+            [info.precio, info.oferta_estado, id]
+        );
+
+        this.#inventario.agregar(actualizado);
+
+        appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'UPDATE', vehiculo: info });
+        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+        this.#ejecutarWorkerAuditoria(info);
+
+        return info;
+    }
+
+    async eliminar(id) {
+        const eliminado = this.#inventario.eliminar(id);
+        if (!eliminado) throw new Error('Vehículo no encontrado');
+
+        await db.run('DELETE FROM vehiculos WHERE id = ?', [id]);
+
+        appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'DELETE', id });
+        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+    }
+
+    #ejecutarWorkerAuditoria(vehiculoInfo) {
+        const worker = new Worker(workerPath, { workerData: vehiculoInfo });
+
+        worker.on('message', async (resultado) => {
+            await db.run(
+                `UPDATE vehiculos SET riesgo_score = ?, diagnostico = ? WHERE id = ?`,
+                [resultado.riesgo_score, resultado.diagnostico, resultado.id]
+            );
+            appEmitter.emit(EVENTS.WORKER_DONE, resultado);
+            appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
+        });
+
+        worker.on('error', (err) => console.error('[Worker Error]:', err));
+    }
+}
+
+export default new VehiculoService();
