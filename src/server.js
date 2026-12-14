@@ -41,6 +41,15 @@ app.post('/api/vehiculos', async (req, res) => {
     }
 });
 
+app.post('/api/vehiculos/demo', async (_req, res) => {
+    try {
+        await vehiculoService.cargarFlotaDemo();
+        res.status(201).json({ ok: true });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.put('/api/vehiculos/:id', async (req, res) => {
     try {
         const actualizado = await vehiculoService.actualizarPrecio(req.params.id, req.body.precio);
@@ -70,6 +79,26 @@ app.delete('/api/vehiculos/:id', async (req, res) => {
     } catch (err) {
         res.status(404).json({ error: err.message });
     }
+});
+
+// Endpoints de Exportación de Reportes y Bitácoras
+app.get('/api/export/csv', async (_req, res) => {
+    const filas = await db.all('SELECT * FROM vehiculos');
+    const headers = 'ID,Tipo,Marca,Modelo,Anio,Precio,Kilometraje,Riesgo,Estado,Comprador,PrecioVenta,Ganancia\n';
+    const csv = filas.map(r =>
+        `${r.id},${r.tipo},"${r.marca}","${r.modelo}",${r.anio},${r.precio},${r.kilometraje},${r.riesgo_score},${r.estado},"${r.comprador || ''}",${r.precio_venta_final || 0},${r.ganancia || 0}`
+    ).join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="inventario_autoaudit.csv"');
+    res.send(headers + csv);
+});
+
+app.get('/api/export/json', (_req, res) => {
+    res.download(path.join(__dirname, '../logs/auditoria.json'));
+});
+
+app.get('/api/export/xml', (_req, res) => {
+    res.download(path.join(__dirname, '../logs/auditoria.xml'));
 });
 
 async function iniciar() {

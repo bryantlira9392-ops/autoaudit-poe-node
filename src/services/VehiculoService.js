@@ -8,6 +8,8 @@ import { InventarioVehiculos } from '../collections/InventarioVehiculos.js';
 import { AutoSedan } from '../models/AutoSedan.js';
 import { AutoSUV } from '../models/AutoSUV.js';
 import { AutoDeportivo } from '../models/AutoDeportivo.js';
+import { AutoElectrico } from '../models/AutoElectrico.js';
+import { CamionetaPickup } from '../models/CamionetaPickup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workerPath = path.join(__dirname, '../workers/auditoriaWorker.js');
@@ -21,6 +23,10 @@ class VehiculoService {
                 return new AutoSUV(datos);
             case 'DEPORTIVO':
                 return new AutoDeportivo(datos);
+            case 'ELECTRICO':
+                return new AutoElectrico(datos);
+            case 'PICKUP':
+                return new CamionetaPickup(datos);
             default:
                 return new AutoSedan(datos);
         }
@@ -56,6 +62,21 @@ class VehiculoService {
 
         this.#ejecutarWorkerAuditoria(info);
         return info;
+    }
+
+    async cargarFlotaDemo() {
+        const flota = [
+            { tipo: 'SEDAN', marca: 'Nissan', modelo: 'Versa Advance', anio: 2022, precio: 248000, kilometraje: 38000 },
+            { tipo: 'SUV', marca: 'Mazda', modelo: 'CX-5 Grand Touring', anio: 2021, precio: 389000, kilometraje: 52000 },
+            { tipo: 'ELECTRICO', marca: 'Tesla', modelo: 'Model 3 RWD', anio: 2023, precio: 640000, kilometraje: 24000 },
+            { tipo: 'PICKUP', marca: 'Toyota', modelo: 'Hilux Diesel 4x4', anio: 2020, precio: 455000, kilometraje: 88000 },
+            { tipo: 'DEPORTIVO', marca: 'Ford', modelo: 'Mustang GT V8', anio: 2016, precio: 420000, kilometraje: 118000 },
+            { tipo: 'ELECTRICO', marca: 'Nissan', modelo: 'Leaf SL', anio: 2017, precio: 215000, kilometraje: 112000 }
+        ];
+
+        for (const auto of flota) {
+            await this.registrar(auto);
+        }
     }
 
     async actualizarPrecio(id, nuevoPrecio) {
