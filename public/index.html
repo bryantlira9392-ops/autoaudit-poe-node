@@ -110,7 +110,6 @@
         .btn-edit { background: var(--warning); color: #0f172a; }
         .btn-sell { background: var(--success); color: #052e16; }
 
-        /* Barra de filtros */
         .filter-bar {
             display: grid;
             grid-template-columns: 1fr 160px 170px;
@@ -162,7 +161,7 @@
             <small style="color:var(--muted);">Plataforma Orientada a Eventos de Compra-Venta y Auditoría Vehicular</small>
         </div>
         <div class="header-actions">
-            <button class="btn-top btn-demo" onclick="cargarDemo()">+ Cargar Flota Demo</button>
+            <button class="btn-top btn-demo" id="btn-demo" onclick="cargarDemo()">+ Cargar Flota Demo</button>
             <a class="btn-top" href="/api/export/csv">Exportar CSV</a>
             <a class="btn-top" href="/api/export/json">Bitácora JSON</a>
             <a class="btn-top" href="/api/export/xml">Bitácora XML</a>
@@ -346,7 +345,23 @@
     }
 
     async function cargarDemo() {
-        await fetch('/api/vehiculos/demo', { method: 'POST' });
+        const btn = document.getElementById('btn-demo');
+        btn.disabled = true;
+        btn.textContent = 'Cargando flota...';
+        try {
+            const res = await fetch('/api/vehiculos/demo', { method: 'POST' });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ error: `Error HTTP ${res.status}` }));
+                alert('Error al cargar flota: ' + err.error);
+            } else {
+                await cargarInicial();
+            }
+        } catch (e) {
+            alert('Error de conexión: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '+ Cargar Flota Demo';
+        }
     }
 
     document.getElementById('form-vehiculo').addEventListener('submit', async (e) => {

@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 export class Vehiculo {
     static totalInstancias = 0;
 
@@ -19,7 +21,7 @@ export class Vehiculo {
         if (new.target === Vehiculo) {
             throw new Error('Vehiculo es una clase base abstracta; instancia una subclase.');
         }
-        this.#id = id || `VEH-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        this.#id = id || `VEH-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
         this.#marca = marca;
         this.#modelo = modelo;
         this.#anio = Number(anio);
@@ -62,7 +64,6 @@ export class Vehiculo {
         this.#estado = 'VENDIDO';
         this.#comprador = comprador.trim();
         this.#precioVentaFinal = monto;
-        // Utilidad neta considerando costo base de adquisición estimado (82% del precio lista)
         const costoBase = Math.round(this.#precio * 0.82);
         this.#ganancia = monto - costoBase;
     }
