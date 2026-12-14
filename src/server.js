@@ -81,7 +81,6 @@ app.delete('/api/vehiculos/:id', async (req, res) => {
     }
 });
 
-// Endpoints de Exportación de Reportes y Bitácoras
 app.get('/api/export/csv', async (_req, res) => {
     const filas = await db.all('SELECT * FROM vehiculos');
     const headers = 'ID,Tipo,Marca,Modelo,Anio,Precio,Kilometraje,Riesgo,Estado,Comprador,PrecioVenta,Ganancia\n';
