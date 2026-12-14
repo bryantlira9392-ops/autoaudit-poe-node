@@ -27,7 +27,11 @@ class Database {
                     kilometraje INTEGER NOT NULL,
                     riesgo_score REAL DEFAULT 0,
                     diagnostico TEXT,
-                    oferta_estado TEXT
+                    oferta_estado TEXT,
+                    estado TEXT DEFAULT 'DISPONIBLE',
+                    comprador TEXT,
+                    precio_venta_final REAL,
+                    ganancia REAL DEFAULT 0
                 )
             `;
             this.#db.run(sql, (err) => (err ? reject(err) : resolve()));

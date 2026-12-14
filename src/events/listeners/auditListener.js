@@ -10,8 +10,27 @@ export function registrarAuditListener() {
             vehiculoId: payload.vehiculo?.id || payload.id,
             detalle: payload.vehiculo || { id: payload.id }
         };
-        console.log(`[AUDIT] ${registro.accion} -> Vehículo ${registro.vehiculoId}`);
         await guardarBitacora(registro);
+        appEmitter.emit(EVENTS.EVENT_LOG, {
+            tipo: 'CRUD',
+            mensaje: `Operación ${registro.accion} ejecutada sobre ${registro.vehiculoId}`,
+            timestamp: registro.timestamp
+        });
+    });
+
+    appEmitter.on(EVENTS.SALE_COMPLETED, async (venta) => {
+        const registro = {
+            timestamp: new Date().toISOString(),
+            accion: 'VENTA_COMPLETADA',
+            vehiculoId: venta.id,
+            detalle: venta
+        };
+        await guardarBitacora(registro);
+        appEmitter.emit(EVENTS.EVENT_LOG, {
+            tipo: 'VENTA',
+            mensaje: `Vendido ${venta.marca} ${venta.modelo} a ${venta.comprador} por $${Number(venta.precio_venta_final).toLocaleString()} (Utilidad: $${Number(venta.ganancia).toLocaleString()})`,
+            timestamp: registro.timestamp
+        });
     });
 
     appEmitter.on(EVENTS.OBJECT_CLEANUP, async (payload) => {
@@ -20,6 +39,11 @@ export function registrarAuditListener() {
             accion: 'DESTRUCCION_MEMORIA',
             vehiculoId: payload.id,
             detalle: payload
+        });
+        appEmitter.emit(EVENTS.EVENT_LOG, {
+            tipo: 'CLEANUP',
+            mensaje: `Objeto ${payload.id} (${payload.marca} ${payload.modelo}) liberado de memoria`,
+            timestamp: payload.timestamp
         });
     });
 }

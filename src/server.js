@@ -15,12 +15,10 @@ const PORT = 3000;
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
-// 1. Registrar suscriptores de eventos (POE)
 registrarAuditListener();
 registrarAlertListener();
 registrarUiListener();
 
-// 2. Canal en tiempo real (Server-Sent Events)
 app.get('/api/events', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -29,7 +27,6 @@ app.get('/api/events', (req, res) => {
     agregarClienteSSE(res);
 });
 
-// 3. Endpoints REST CRUD
 app.get('/api/vehiculos', async (_req, res) => {
     const lista = await db.all('SELECT * FROM vehiculos');
     res.json(lista);
@@ -49,7 +46,20 @@ app.put('/api/vehiculos/:id', async (req, res) => {
         const actualizado = await vehiculoService.actualizarPrecio(req.params.id, req.body.precio);
         res.json(actualizado);
     } catch (err) {
-        res.status(404).json({ error: err.message });
+        res.status(400).json({ error: err.message });
+    }
+});
+
+app.post('/api/vehiculos/:id/vender', async (req, res) => {
+    try {
+        const vendido = await vehiculoService.cerrarVenta(
+            req.params.id,
+            req.body.comprador,
+            req.body.precioCierre
+        );
+        res.json(vendido);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
     }
 });
 
@@ -62,7 +72,6 @@ app.delete('/api/vehiculos/:id', async (req, res) => {
     }
 });
 
-// 4. Inicializar BD, cargar inventario y arrancar servidor
 async function iniciar() {
     await db.init();
     await vehiculoService.cargarDesdeDB();

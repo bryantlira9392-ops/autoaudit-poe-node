@@ -44,25 +44,24 @@ class VehiculoService {
         const info = vehiculo.toJSON();
 
         await db.run(
-            `INSERT INTO vehiculos (id, tipo, marca, modelo, anio, precio, kilometraje, oferta_estado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [info.id, info.tipo, info.marca, info.modelo, info.anio, info.precio, info.kilometraje, info.oferta_estado]
+            `INSERT INTO vehiculos (id, tipo, marca, modelo, anio, precio, kilometraje, oferta_estado, estado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [info.id, info.tipo, info.marca, info.modelo, info.anio, info.precio, info.kilometraje, info.oferta_estado, info.estado]
         );
 
         this.#inventario.agregar(vehiculo);
 
         appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'CREATE', vehiculo: info });
-        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+        appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
 
-        // Lanzar Worker en segundo plano sin bloquear la respuesta HTTP
         this.#ejecutarWorkerAuditoria(info);
-
         return info;
     }
 
     async actualizarPrecio(id, nuevoPrecio) {
         const actual = this.#inventario.obtener(id);
         if (!actual) throw new Error('Vehículo no encontrado');
+        if (actual.estado === 'VENDIDO') throw new Error('No se puede editar un auto ya vendido');
 
         const actualizado = this.#instanciarModelo({
             id: actual.id,
@@ -71,7 +70,8 @@ class VehiculoService {
             modelo: actual.modelo,
             anio: actual.anio,
             precio: Number(nuevoPrecio),
-            kilometraje: actual.kilometraje
+            kilometraje: actual.kilometraje,
+            estado: actual.estado
         });
 
         const info = actualizado.toJSON();
@@ -84,8 +84,26 @@ class VehiculoService {
         this.#inventario.agregar(actualizado);
 
         appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'UPDATE', vehiculo: info });
-        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+        appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
         this.#ejecutarWorkerAuditoria(info);
+
+        return info;
+    }
+
+    async cerrarVenta(id, comprador, precioCierre) {
+        const vehiculo = this.#inventario.obtener(id);
+        if (!vehiculo) throw new Error('Vehículo no encontrado');
+
+        vehiculo.vender(comprador, precioCierre);
+        const info = vehiculo.toJSON();
+
+        await db.run(
+            `UPDATE vehiculos SET estado = ?, comprador = ?, precio_venta_final = ?, ganancia = ? WHERE id = ?`,
+            [info.estado, info.comprador, info.precio_venta_final, info.ganancia, id]
+        );
+
+        appEmitter.emit(EVENTS.SALE_COMPLETED, info);
+        appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
 
         return info;
     }
@@ -97,7 +115,7 @@ class VehiculoService {
         await db.run('DELETE FROM vehiculos WHERE id = ?', [id]);
 
         appEmitter.emit(EVENTS.CRUD_CHANGE, { accion: 'DELETE', id });
-        appEmitter.emit(EVENTS.UI_UPDATE, this.listar());
+        appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
     }
 
     #ejecutarWorkerAuditoria(vehiculoInfo) {
@@ -108,6 +126,11 @@ class VehiculoService {
                 `UPDATE vehiculos SET riesgo_score = ?, diagnostico = ? WHERE id = ?`,
                 [resultado.riesgo_score, resultado.diagnostico, resultado.id]
             );
+            appEmitter.emit(EVENTS.EVENT_LOG, {
+                tipo: 'WORKER',
+                mensaje: `Auditoría terminada para ${resultado.id}: Riesgo ${resultado.riesgo_score}/100`,
+                timestamp: new Date().toISOString()
+            });
             appEmitter.emit(EVENTS.WORKER_DONE, resultado);
             appEmitter.emit(EVENTS.UI_UPDATE, await db.all('SELECT * FROM vehiculos'));
         });

@@ -22,7 +22,7 @@
             margin: 0;
             padding: 20px;
         }
-        .container { max-width: 1150px; margin: 0 auto; }
+        .container { max-width: 1250px; margin: 0 auto; }
         header {
             display: flex;
             justify-content: space-between;
@@ -34,14 +34,32 @@
         .status-badge {
             background: #064e3b;
             color: #6ee7b7;
-            padding: 6px 12px;
+            padding: 6px 14px;
             border-radius: 20px;
             font-size: 0.85rem;
+            font-weight: 600;
         }
+        /* KPIs */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .kpi-card {
+            background: var(--card);
+            padding: 16px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        .kpi-title { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+        .kpi-value { font-size: 1.5rem; font-weight: bold; margin-top: 6px; color: var(--text); }
+
         .grid {
             display: grid;
-            grid-template-columns: 330px 1fr;
+            grid-template-columns: 320px 1fr;
             gap: 20px;
+            margin-bottom: 20px;
         }
         .card {
             background: var(--card);
@@ -49,7 +67,7 @@
             border-radius: 10px;
             border: 1px solid #334155;
         }
-        h2 { margin-top: 0; font-size: 1.15rem; color: var(--accent); }
+        h2 { margin-top: 0; font-size: 1.1rem; color: var(--accent); }
         label { display: block; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
         input, select, button {
             width: 100%;
@@ -70,22 +88,21 @@
             border: none;
         }
         button:hover { opacity: 0.9; }
-        .btn-sm { padding: 5px 8px; font-size: 0.8rem; width: auto; margin: 2px; }
+        .btn-sm { padding: 5px 8px; font-size: 0.78rem; width: auto; margin: 2px; }
         .btn-danger { background: var(--danger); color: white; }
         .btn-edit { background: var(--warning); color: #0f172a; }
-        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .btn-sell { background: var(--success); color: #052e16; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
         th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
         th { color: var(--muted); }
         .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
         .badge-ok { background: #14532d; color: #86efac; }
         .badge-warn { background: #78350f; color: #fde68a; }
         .badge-danger { background: #7f1d1d; color: #fca5a5; }
-        #alertas-box {
-            margin-bottom: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
+        .badge-sold { background: #1e3a8a; color: #93c5fd; }
+
+        #alertas-box { margin-bottom: 15px; display: flex; flex-direction: column; gap: 8px; }
         .alerta-item {
             background: #7f1d1d;
             border-left: 5px solid var(--danger);
@@ -93,6 +110,23 @@
             border-radius: 6px;
             font-size: 0.9rem;
         }
+
+        /* Consola de Eventos */
+        .console-box {
+            background: #020617;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 15px;
+            font-family: 'Consolas', monospace;
+            font-size: 0.82rem;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .log-line { margin: 4px 0; border-bottom: 1px dashed #1e293b; padding-bottom: 3px; }
+        .tag-VENTA { color: #4ade80; font-weight: bold; }
+        .tag-WORKER { color: #38bdf8; font-weight: bold; }
+        .tag-CRUD { color: #facc15; font-weight: bold; }
+        .tag-CLEANUP { color: #f87171; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -100,12 +134,32 @@
     <header>
         <div>
             <h1 style="margin:0; font-size:1.5rem;">AutoAudit POE</h1>
-            <small style="color:var(--muted);">Sistema Orientado a Eventos de Compra-Venta y Auditoría Vehicular</small>
+            <small style="color:var(--muted);">Plataforma Orientada a Eventos de Compra-Venta y Auditoría Vehicular</small>
         </div>
         <div class="status-badge" id="heartbeat-status">Conectando flujo SSE...</div>
     </header>
 
     <div id="alertas-box"></div>
+
+    <!-- Tarjetas KPI en Tiempo Real -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-title">Flota Disponible</div>
+            <div class="kpi-value" id="kpi-disponibles">0 autos</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Valor Inventario Activo</div>
+            <div class="kpi-value" id="kpi-valor-inv">$0</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Ventas Cerradas / Utilidad</div>
+            <div class="kpi-value" style="color:var(--success);" id="kpi-ventas">0 ($0)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-title">Riesgo Promedio Flota</div>
+            <div class="kpi-value" id="kpi-riesgo">0 / 100</div>
+        </div>
+    </div>
 
     <div class="grid">
         <div class="card">
@@ -119,39 +173,47 @@
                 </select>
 
                 <label>Marca</label>
-                <input type="text" id="marca" placeholder="Ej. Mazda" required>
+                <input type="text" id="marca" placeholder="Ej. Toyota" required>
 
                 <label>Modelo</label>
-                <input type="text" id="modelo" placeholder="Ej. Mazda 3" required>
+                <input type="text" id="modelo" placeholder="Ej. Corolla" required>
 
                 <label>Año</label>
-                <input type="number" id="anio" min="1990" max="2027" value="2020" required>
+                <input type="number" id="anio" min="1990" max="2027" value="2021" required>
 
-                <label>Precio de Venta ($ MXN)</label>
-                <input type="number" id="precio" min="10000" placeholder="Ej. 245000" required>
+                <label>Precio de Lista ($ MXN)</label>
+                <input type="number" id="precio" min="10000" placeholder="Ej. 290000" required>
 
                 <label>Kilometraje (km)</label>
-                <input type="number" id="kilometraje" min="0" placeholder="Ej. 65000" required>
+                <input type="number" id="kilometraje" min="0" placeholder="Ej. 48000" required>
 
                 <button type="submit">Registrar y Auditar</button>
             </form>
         </div>
 
         <div class="card">
-            <h2>Inventario Auditado en Tiempo Real</h2>
+            <h2>Inventario y Operaciones de Compra-Venta</h2>
             <table>
                 <thead>
                     <tr>
                         <th>Vehículo</th>
                         <th>Tipo</th>
-                        <th>Precio / Oferta</th>
+                        <th>Precio / Estado</th>
                         <th>Km</th>
-                        <th>Riesgo (Worker)</th>
+                        <th>Riesgo</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
                 <tbody id="tabla-body"></tbody>
             </table>
+        </div>
+    </div>
+
+    <!-- Consola de Eventos en Tiempo Real -->
+    <div class="card">
+        <h2>Consola de Eventos POE en Tiempo Real (EventEmitter -> SSE)</h2>
+        <div class="console-box" id="event-console">
+            <div style="color:var(--muted);">Esperando emisión de eventos del servidor...</div>
         </div>
     </div>
 </div>
@@ -160,22 +222,49 @@
     const tablaBody = document.getElementById('tabla-body');
     const alertasBox = document.getElementById('alertas-box');
     const heartbeatStatus = document.getElementById('heartbeat-status');
+    const eventConsole = document.getElementById('event-console');
+
+    function actualizarKPIs(vehiculos) {
+        const disponibles = vehiculos.filter(v => v.estado !== 'VENDIDO');
+        const vendidos = vehiculos.filter(v => v.estado === 'VENDIDO');
+
+        const valorInv = disponibles.reduce((acc, v) => acc + Number(v.precio), 0);
+        const utilidadTotal = vendidos.reduce((acc, v) => acc + Number(v.ganancia || 0), 0);
+        const riesgoProm = vehiculos.length
+            ? Math.round(vehiculos.reduce((acc, v) => acc + Number(v.riesgo_score || 0), 0) / vehiculos.length)
+            : 0;
+
+        document.getElementById('kpi-disponibles').textContent = `${disponibles.length} autos`;
+        document.getElementById('kpi-valor-inv').textContent = `$${valorInv.toLocaleString()}`;
+        document.getElementById('kpi-ventas').textContent = `${vendidos.length} (+$${utilidadTotal.toLocaleString()})`;
+        document.getElementById('kpi-riesgo').textContent = `${riesgoProm} / 100`;
+    }
 
     function renderTabla(vehiculos) {
+        actualizarKPIs(vehiculos);
         tablaBody.innerHTML = vehiculos.map(v => {
+            const vendido = v.estado === 'VENDIDO';
             const riesgo = v.riesgo_score ?? 'Auditando...';
             const badgeClass = v.riesgo_score >= 70 ? 'badge-danger' : (v.riesgo_score >= 45 ? 'badge-warn' : 'badge-ok');
+
+            const estadoHtml = vendido
+                ? `<span class="badge badge-sold">VENDIDO a ${v.comprador}</span><br><small style="color:#4ade80">Cierre: $${Number(v.precio_venta_final).toLocaleString()} (Utilidad: $${Number(v.ganancia).toLocaleString()})</small>`
+                : `$${Number(v.precio).toLocaleString()}<br><small style="color:#38bdf8">${v.oferta_estado || ''}</small>`;
+
+            const accionesHtml = vendido
+                ? `<button class="btn-sm btn-danger" onclick="eliminarVehiculo('${v.id}')">Archivar</button>`
+                : `<button class="btn-sm btn-sell" onclick="venderVehiculo('${v.id}', ${v.precio})">Vender</button>
+                   <button class="btn-sm btn-edit" onclick="editarPrecio('${v.id}', ${v.precio})">Precio</button>
+                   <button class="btn-sm btn-danger" onclick="eliminarVehiculo('${v.id}')">Eliminar</button>`;
+
             return `
                 <tr>
                     <td><strong>${v.marca} ${v.modelo}</strong> (${v.anio})<br><small style="color:#94a3b8">${v.diagnostico || 'Procesando en Worker...'}</small></td>
                     <td>${v.tipo}</td>
-                    <td>$${Number(v.precio).toLocaleString()}<br><small style="color:#38bdf8">${v.oferta_estado || ''}</small></td>
+                    <td>${estadoHtml}</td>
                     <td>${Number(v.kilometraje).toLocaleString()} km</td>
                     <td><span class="badge ${badgeClass}">${riesgo}${typeof riesgo === 'number' ? '/100' : ''}</span></td>
-                    <td>
-                        <button class="btn-sm btn-edit" onclick="editarPrecio('${v.id}', ${v.precio})">Precio</button>
-                        <button class="btn-sm btn-danger" onclick="eliminarVehiculo('${v.id}')">Eliminar</button>
-                    </td>
+                    <td>${accionesHtml}</td>
                 </tr>
             `;
         }).join('');
@@ -204,8 +293,25 @@
         e.target.reset();
     });
 
+    async function venderVehiculo(id, precioSugerido) {
+        const comprador = prompt('Nombre completo del comprador:');
+        if (!comprador) return;
+        const precioCierre = prompt('Precio final de cierre ($ MXN):', precioSugerido);
+        if (!precioCierre || isNaN(precioCierre)) return;
+
+        const res = await fetch(`/api/vehiculos/${id}/vender`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ comprador, precioCierre: Number(precioCierre) })
+        });
+        if (!res.ok) {
+            const err = await res.json();
+            alert(err.error);
+        }
+    }
+
     async function editarPrecio(id, precioActual) {
-        const nuevo = prompt('Ingresa el nuevo precio de venta:', precioActual);
+        const nuevo = prompt('Ingresa el nuevo precio de lista:', precioActual);
         if (!nuevo || isNaN(nuevo)) return;
         await fetch(`/api/vehiculos/${id}`, {
             method: 'PUT',
@@ -233,6 +339,14 @@
         div.className = 'alerta-item';
         div.innerHTML = `<strong>ALERTA CRÍTICA (${alerta.vehiculoId}):</strong> ${alerta.mensaje} — <em>${alerta.diagnostico}</em>`;
         alertasBox.prepend(div);
+    });
+    evtSource.addEventListener('consola_evento', (e) => {
+        const log = JSON.parse(e.data);
+        const hora = new Date(log.timestamp).toLocaleTimeString();
+        const line = document.createElement('div');
+        line.className = 'log-line';
+        line.innerHTML = `<span style="color:#64748b">[${hora}]</span> <span class="tag-${log.tipo}">[${log.tipo}]</span> ${log.mensaje}`;
+        eventConsole.prepend(line);
     });
     evtSource.addEventListener('heartbeat', (e) => {
         const info = JSON.parse(e.data);

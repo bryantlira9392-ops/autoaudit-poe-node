@@ -19,4 +19,5 @@ export function registrarUiListener() {
     appEmitter.on(EVENTS.UI_UPDATE, (datos) => difundir('inventario_actualizado', datos));
     appEmitter.on(EVENTS.CRITICAL_ALERT, (alerta) => difundir('alerta_critica', alerta));
     appEmitter.on(EVENTS.SYSTEM_HEARTBEAT, (estado) => difundir('heartbeat', estado));
+    appEmitter.on(EVENTS.EVENT_LOG, (log) => difundir('consola_evento', log));
 }
