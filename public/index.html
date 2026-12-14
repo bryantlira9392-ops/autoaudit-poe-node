@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoAudit POE | Compra-Venta y Auditoría Vehicular</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --danger: #ef4444;
+            --success: #22c55e;
+            --warning: #f59e0b;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container { max-width: 1150px; margin: 0 auto; }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        .status-badge {
+            background: #064e3b;
+            color: #6ee7b7;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 330px 1fr;
+            gap: 20px;
+        }
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        h2 { margin-top: 0; font-size: 1.15rem; color: var(--accent); }
+        label { display: block; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+        input, select, button {
+            width: 100%;
+            padding: 9px;
+            margin-top: 4px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: var(--text);
+            box-sizing: border-box;
+        }
+        button {
+            background: var(--accent);
+            color: #0f172a;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 15px;
+            border: none;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-sm { padding: 5px 8px; font-size: 0.8rem; width: auto; margin: 2px; }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-edit { background: var(--warning); color: #0f172a; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        th { color: var(--muted); }
+        .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; }
+        .badge-ok { background: #14532d; color: #86efac; }
+        .badge-warn { background: #78350f; color: #fde68a; }
+        .badge-danger { background: #7f1d1d; color: #fca5a5; }
+        #alertas-box {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .alerta-item {
+            background: #7f1d1d;
+            border-left: 5px solid var(--danger);
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1 style="margin:0; font-size:1.5rem;">AutoAudit POE</h1>
+            <small style="color:var(--muted);">Sistema Orientado a Eventos de Compra-Venta y Auditoría Vehicular</small>
+        </div>
+        <div class="status-badge" id="heartbeat-status">Conectando flujo SSE...</div>
+    </header>
+
+    <div id="alertas-box"></div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>Registrar Vehículo</h2>
+            <form id="form-vehiculo">
+                <label>Tipo de Vehículo (Polimorfismo POO)</label>
+                <select id="tipo" required>
+                    <option value="SEDAN">Sedán</option>
+                    <option value="SUV">SUV</option>
+                    <option value="DEPORTIVO">Deportivo</option>
+                </select>
+
+                <label>Marca</label>
+                <input type="text" id="marca" placeholder="Ej. Mazda" required>
+
+                <label>Modelo</label>
+                <input type="text" id="modelo" placeholder="Ej. Mazda 3" required>
+
+                <label>Año</label>
+                <input type="number" id="anio" min="1990" max="2027" value="2020" required>
+
+                <label>Precio de Venta ($ MXN)</label>
+                <input type="number" id="precio" min="10000" placeholder="Ej. 245000" required>
+
+                <label>Kilometraje (km)</label>
+                <input type="number" id="kilometraje" min="0" placeholder="Ej. 65000" required>
+
+                <button type="submit">Registrar y Auditar</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Inventario Auditado en Tiempo Real</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Vehículo</th>
+                        <th>Tipo</th>
+                        <th>Precio / Oferta</th>
+                        <th>Km</th>
+                        <th>Riesgo (Worker)</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tabla-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const tablaBody = document.getElementById('tabla-body');
+    const alertasBox = document.getElementById('alertas-box');
+    const heartbeatStatus = document.getElementById('heartbeat-status');
+
+    function renderTabla(vehiculos) {
+        tablaBody.innerHTML = vehiculos.map(v => {
+            const riesgo = v.riesgo_score ?? 'Auditando...';
+            const badgeClass = v.riesgo_score >= 70 ? 'badge-danger' : (v.riesgo_score >= 45 ? 'badge-warn' : 'badge-ok');
+            return `
+                <tr>
+                    <td><strong>${v.marca} ${v.modelo}</strong> (${v.anio})<br><small style="color:#94a3b8">${v.diagnostico || 'Procesando en Worker...'}</small></td>
+                    <td>${v.tipo}</td>
+                    <td>$${Number(v.precio).toLocaleString()}<br><small style="color:#38bdf8">${v.oferta_estado || ''}</small></td>
+                    <td>${Number(v.kilometraje).toLocaleString()} km</td>
+                    <td><span class="badge ${badgeClass}">${riesgo}${typeof riesgo === 'number' ? '/100' : ''}</span></td>
+                    <td>
+                        <button class="btn-sm btn-edit" onclick="editarPrecio('${v.id}', ${v.precio})">Precio</button>
+                        <button class="btn-sm btn-danger" onclick="eliminarVehiculo('${v.id}')">Eliminar</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function cargarInicial() {
+        const res = await fetch('/api/vehiculos');
+        renderTabla(await res.json());
+    }
+
+    document.getElementById('form-vehiculo').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            tipo: document.getElementById('tipo').value,
+            marca: document.getElementById('marca').value,
+            modelo: document.getElementById('modelo').value,
+            anio: Number(document.getElementById('anio').value),
+            precio: Number(document.getElementById('precio').value),
+            kilometraje: Number(document.getElementById('kilometraje').value)
+        };
+        await fetch('/api/vehiculos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        e.target.reset();
+    });
+
+    async function editarPrecio(id, precioActual) {
+        const nuevo = prompt('Ingresa el nuevo precio de venta:', precioActual);
+        if (!nuevo || isNaN(nuevo)) return;
+        await fetch(`/api/vehiculos/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ precio: Number(nuevo) })
+        });
+    }
+
+    async function eliminarVehiculo(id) {
+        if (!confirm('¿Eliminar este vehículo del inventario?')) return;
+        await fetch(`/api/vehiculos/${id}`, { method: 'DELETE' });
+    }
+
+    // Suscripción a eventos en tiempo real (POE -> GUI)
+    const evtSource = new EventSource('/api/events');
+    evtSource.onopen = () => {
+        heartbeatStatus.textContent = 'Flujo SSE Activo';
+    };
+    evtSource.addEventListener('inventario_actualizado', (e) => {
+        renderTabla(JSON.parse(e.data));
+    });
+    evtSource.addEventListener('alerta_critica', (e) => {
+        const alerta = JSON.parse(e.data);
+        const div = document.createElement('div');
+        div.className = 'alerta-item';
+        div.innerHTML = `<strong>ALERTA CRÍTICA (${alerta.vehiculoId}):</strong> ${alerta.mensaje} — <em>${alerta.diagnostico}</em>`;
+        alertasBox.prepend(div);
+    });
+    evtSource.addEventListener('heartbeat', (e) => {
+        const info = JSON.parse(e.data);
+        heartbeatStatus.textContent = `Sistema Activo | RAM: ${info.memoriaMB} MB`;
+    });
+
+    cargarInicial();
+</script>
+</body>
+</html>
